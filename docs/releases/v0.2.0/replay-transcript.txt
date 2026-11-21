@@ -16,3 +16,27 @@ exit=1
 case=unsupported
 {"artifact_id": null, "decision": "BLOCKED", "evidence": "synthetic/non-qualified", "message_id": null, "process_group_gone": null, "reason": "unsupported_backend", "request_id": null, "task_id": null, "worker_exit_code": null, "worker_pid": null}
 exit=2
+
+Controller interruption correction
+Evidence: synthetic/non-qualified. Linux process groups only.
+
+Failing baseline ca301dd25bc60868cd776fcc70c7cd3e7c2e2554:
+Real worker started, controller held before HTTP dispatch.
+Signal   Controller status  JSON records  Group alive on exit  Elapsed
+SIGTERM  -15                0             yes                  0.02 s
+SIGINT   -2                 0             no                   5.03 s
+The probe killed the remaining baseline worker group.
+
+Corrected WSL run, Python 3.13.15 / A2A SDK 0.3.26:
+Signal   Barrier              HTTP POSTs  JSON outcome  Exit  Reaped / group gone
+SIGINT   before dispatch      0           BLOCKED       2     yes / yes
+SIGTERM  before dispatch      0           BLOCKED       2     yes / yes
+SIGINT   SDK POST received    1           BLOCKED       2     yes / yes
+SIGTERM  SDK POST received    1           BLOCKED       2     yes / yes
+
+All four records reported controller_interrupted and synthetic/non-qualified.
+The test suite also exercised both signals during spawn handoff, interruption
+after normal worker exit, repeated signals, stalled transport cleanup, a benign
+descendant in the controlled group, parent-side cleanup after a test failure,
+closed-loop wakeup, signal-handler restoration and unverified teardown.
+The exact correction revision and hosted validation are recorded in draft #55.

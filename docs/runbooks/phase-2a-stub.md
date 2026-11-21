@@ -30,6 +30,37 @@ Each command emits one JSON record. Retain the request, message, task, and
 artifact IDs and the process group teardown evidence with the run. A missing
 worker, unsupported host, or unverifiable teardown produces `BLOCKED`.
 
+## Recoverable controller interruption
+
+On Linux, send SIGINT or SIGTERM to the controller PID. The controller stops
+admitting requests, cancels any in-flight SDK request, and terminates and reaps
+its worker. The first interruption starts one five-second cleanup budget shared
+by transport shutdown, worker termination, reaping and group verification.
+Later signals do not extend the budget. Interruption before finalization
+takes precedence even if the worker has already exited successfully.
+
+The controller emits exactly one JSON terminal record and exits with code 2.
+The decision is `BLOCKED`. Its reason is `controller_interrupted` when cleanup
+is verified or no worker started, or `worker_teardown_unverified` when worker
+teardown cannot be verified. Read the available evidence in the existing fields.
+
+| Field | Evidence |
+| --- | --- |
+| `worker_pid` | Direct worker PID and launch process-group ID when a worker started |
+| `worker_exit_code` | Direct-child wait status when available |
+| `process_group_gone` | Whether process-group absence was verified, or null when no check applied |
+| `reason` | Terminal reason for the observed outcome |
+| `evidence` | `synthetic/non-qualified` |
+
+An in-progress OS spawn is allowed to return its child handle before the
+controller can terminate it. Its elapsed time counts against the cleanup
+budget. A timed-out cleanup retains available evidence. The fixed production
+worker has no subprocess or arbitrary-tool path. Group termination covers
+members of the controlled Linux process group, including descendants that
+remain in that group. A descendant in a different session falls outside this
+guarantee. SIGKILL of the controller, interpreter crashes, and host failure
+carry no terminal-record or teardown guarantee.
+
 ## Evidence scope
 
 All records are labeled synthetic and non-qualified. The worker handles one
